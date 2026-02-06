@@ -10,6 +10,7 @@ import io.ktor.server.netty.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.cors.routing.*
 import io.ktor.server.plugins.statuspages.*
+import io.ktor.server.plugins.swagger.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.json.Json
@@ -45,6 +46,7 @@ fun main() {
         DatabaseFactory.init()
 
         routing {
+            swaggerUI(path = "swagger", swaggerFile = "openapi/documentation.yaml")
             barterRoutes()
 
             get("/") {

@@ -83,6 +83,13 @@ data class ProposeDealRequest(
 @Serializable
 data class UpdateDealStatusRequest(val status: String)
 
+@Serializable
+data class RegisterRequest(
+    val displayName: String,
+    val location: String,
+    val avatarUrl: String = "",
+)
+
 // ── Helpers ────────────────────────────────────────────────
 
 private fun readUser(row: ResultRow) = UserProfileDto(
@@ -97,6 +104,45 @@ private fun readUser(row: ResultRow) = UserProfileDto(
 
 fun Route.barterRoutes() {
     val currentUserId = "me" // Simplified; real app uses auth tokens
+
+    // POST /api/register
+    post("/api/register") {
+        val body = call.receive<RegisterRequest>()
+        val userId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+
+        val existing = transaction {
+            Users.selectAll().where {
+                (Users.displayName eq body.displayName) and (Users.location eq body.location)
+            }.singleOrNull()
+        }
+        if (existing != null) {
+            call.respond(HttpStatusCode.Conflict, mapOf("error" to "User already exists"))
+            return@post
+        }
+
+        transaction {
+            Users.insert {
+                it[id] = userId
+                it[displayName] = body.displayName
+                it[location] = body.location
+                it[avatarUrl] = body.avatarUrl
+                it[rating] = 0.0
+                it[createdAt] = now
+            }
+        }
+
+        call.respond(
+            HttpStatusCode.Created,
+            UserProfileDto(
+                id = userId,
+                displayName = body.displayName,
+                location = body.location,
+                rating = 0.0,
+                avatarUrl = body.avatarUrl,
+            )
+        )
+    }
 
     // GET /api/discovery
     get("/api/discovery") {

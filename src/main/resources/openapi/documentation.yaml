@@ -1,0 +1,456 @@
+openapi: 3.0.3
+info:
+  title: Barter API
+  version: 1.0.0
+  description: |
+    REST API for peer-to-peer bartering. Users can browse listings, swipe to
+    express interest, get matched, chat, and negotiate deals.
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+tags:
+  - name: Discovery
+    description: Browse available listings
+  - name: Swipes
+    description: Like or pass on listings
+  - name: Matches
+    description: View mutual matches
+  - name: Messages
+    description: Chat within a match
+  - name: Deals
+    description: Propose and manage trade deals
+  - name: Users
+    description: User profile
+
+paths:
+  # ── Registration ─────────────────────────────────────────
+  /api/register:
+    post:
+      tags: [Users]
+      summary: Register a new user
+      description: Creates a new user account. Rejects duplicates based on displayName + location.
+      operationId: registerUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "409":
+          description: User with that name and location already exists
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: User already exists
+
+  # ── Discovery ────────────────────────────────────────────
+  /api/discovery:
+    get:
+      tags: [Discovery]
+      summary: Get all available listings
+      description: Returns every listing with owner info and tags.
+      operationId: getDiscovery
+      responses:
+        "200":
+          description: List of listings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Listing"
+
+  # ── Swipes ───────────────────────────────────────────────
+  /api/swipe/{listingId}:
+    post:
+      tags: [Swipes]
+      summary: Swipe on a listing
+      description: |
+        Record a LIKE or PASS on a listing. If the listing owner has already
+        liked one of your listings, a mutual match is created and returned.
+      operationId: swipeListing
+      parameters:
+        - name: listingId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the listing to swipe on
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SwipeRequest"
+      responses:
+        "200":
+          description: Swipe recorded. Returns the match if one was created, otherwise null.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  match:
+                    nullable: true
+                    allOf:
+                      - $ref: "#/components/schemas/Match"
+        "404":
+          description: Listing not found
+
+  # ── Matches ──────────────────────────────────────────────
+  /api/matches:
+    get:
+      tags: [Matches]
+      summary: Get all matches
+      description: Returns every match involving the current user.
+      operationId: getMatches
+      responses:
+        "200":
+          description: List of matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Match"
+
+  # ── Messages ─────────────────────────────────────────────
+  /api/matches/{matchId}/messages:
+    get:
+      tags: [Messages]
+      summary: Get messages in a match
+      description: Returns all messages for a match, ordered by timestamp ascending.
+      operationId: getMessages
+      parameters:
+        - name: matchId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the match
+      responses:
+        "200":
+          description: List of messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Message"
+
+    post:
+      tags: [Messages]
+      summary: Send a message
+      description: Send a text message within a match conversation.
+      operationId: sendMessage
+      parameters:
+        - name: matchId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the match
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageRequest"
+      responses:
+        "201":
+          description: Message created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+
+  # ── Deals ────────────────────────────────────────────────
+  /api/matches/{matchId}/deals:
+    get:
+      tags: [Deals]
+      summary: Get deals for a match
+      description: Returns all trade deal proposals for a given match.
+      operationId: getDeals
+      parameters:
+        - name: matchId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the match
+      responses:
+        "200":
+          description: List of deals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Deal"
+
+    post:
+      tags: [Deals]
+      summary: Propose a deal
+      description: Create a new trade deal proposal within a match.
+      operationId: proposeDeal
+      parameters:
+        - name: matchId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the match
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProposeDealRequest"
+      responses:
+        "201":
+          description: Deal created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deal"
+
+  /api/deals/{dealId}:
+    patch:
+      tags: [Deals]
+      summary: Update deal status
+      description: |
+        Accept, reject, complete, or cancel a deal.
+        Valid statuses: ACCEPTED, REJECTED, COMPLETED, CANCELLED.
+      operationId: updateDealStatus
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the deal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDealStatusRequest"
+      responses:
+        "200":
+          description: Status updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ACCEPTED
+
+  # ── Users ────────────────────────────────────────────────
+  /api/users/me:
+    get:
+      tags: [Users]
+      summary: Get current user profile
+      description: Returns the profile of the authenticated user.
+      operationId: getCurrentUser
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "404":
+          description: User not found
+
+# ── Schemas ──────────────────────────────────────────────────
+components:
+  schemas:
+    UserProfile:
+      type: object
+      required: [id, displayName, location]
+      properties:
+        id:
+          type: string
+          example: u1
+        displayName:
+          type: string
+          example: Mihai
+        location:
+          type: string
+          example: "B\u0103l\u021bi"
+        rating:
+          type: number
+          format: double
+          default: 0.0
+          example: 4.6
+        avatarUrl:
+          type: string
+          default: ""
+
+    Listing:
+      type: object
+      required: [id, owner, kind, title, description]
+      properties:
+        id:
+          type: string
+          example: l1
+        owner:
+          $ref: "#/components/schemas/UserProfile"
+        kind:
+          type: string
+          enum: [GOODS, SERVICES, BOTH]
+          example: GOODS
+        title:
+          type: string
+          example: "Schimb biciclet\u0103"
+        description:
+          type: string
+          example: "Ofer biciclet\u0103 mountain bike, caut Apple Watch."
+        imageUrl:
+          type: string
+          default: ""
+        tags:
+          type: array
+          items:
+            type: string
+          example: [Sport, Tech]
+
+    SwipeRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [LIKE, PASS]
+          example: LIKE
+
+    Match:
+      type: object
+      required: [id, userA, userB, createdAtMs]
+      properties:
+        id:
+          type: string
+        userA:
+          $ref: "#/components/schemas/UserProfile"
+        userB:
+          $ref: "#/components/schemas/UserProfile"
+        createdAtMs:
+          type: integer
+          format: int64
+          example: 1738800000000
+
+    Message:
+      type: object
+      required: [id, matchId, fromUserId, text, timestampMs]
+      properties:
+        id:
+          type: string
+        matchId:
+          type: string
+        fromUserId:
+          type: string
+        text:
+          type: string
+          example: "Salut! Mai e valabil?"
+        timestampMs:
+          type: integer
+          format: int64
+
+    SendMessageRequest:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          example: "Salut! Mai e valabil?"
+
+    DealItem:
+      type: object
+      required: [id, title, kind]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+          example: "Biciclet\u0103 MTB"
+        kind:
+          type: string
+          enum: [GOODS, SERVICES, BOTH]
+          example: GOODS
+
+    Deal:
+      type: object
+      required: [id, matchId, proposerUserId, offer, request, status, createdAtMs]
+      properties:
+        id:
+          type: string
+        matchId:
+          type: string
+        proposerUserId:
+          type: string
+        offer:
+          type: array
+          items:
+            $ref: "#/components/schemas/DealItem"
+        request:
+          type: array
+          items:
+            $ref: "#/components/schemas/DealItem"
+        status:
+          type: string
+          enum: [PROPOSED, ACCEPTED, REJECTED, COMPLETED, CANCELLED]
+          example: PROPOSED
+        createdAtMs:
+          type: integer
+          format: int64
+
+    ProposeDealRequest:
+      type: object
+      required: [offer, request]
+      properties:
+        offer:
+          type: array
+          items:
+            $ref: "#/components/schemas/DealItem"
+        request:
+          type: array
+          items:
+            $ref: "#/components/schemas/DealItem"
+
+    RegisterRequest:
+      type: object
+      required: [displayName, location]
+      properties:
+        displayName:
+          type: string
+          example: Victor
+        location:
+          type: string
+          example: "Chi\u0219in\u0103u"
+        avatarUrl:
+          type: string
+          default: ""
+
+    UpdateDealStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ACCEPTED, REJECTED, COMPLETED, CANCELLED]
+          example: ACCEPTED
